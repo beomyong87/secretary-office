@@ -20,7 +20,7 @@
       x: 12, y: 22, w: 162, h: 142,
       floor: '#fcf4e2', door: { x: 174, y: 96 }, inner: { x: 150, y: 96 },
       seats: [[52, 72], [116, 72], [52, 122], [116, 122],
-              [146, 56], [146, 112], [32, 146], [120, 146]],
+              [144, 42], [144, 100], [144, 150], [32, 150]],
       chat: 'command'
     },
     meeting: {
@@ -127,10 +127,10 @@
 
     if (key === 'cafe') {
       s += rect(18, 192, 110, 13, '#e0c59b', ' rx="3" stroke="#c9a878" stroke-width="1"');
-      s += rect(24, 181, 22, 12, '#c0ab90', ' rx="2" stroke="#a99277"');
-      s += circle(30, 186, 1.6, '#d9725f');
-      s += circle(52, 197, 2.2, '#fffaf0');
-      s += circle(60, 197, 2.2, '#fffaf0');
+      s += rect(24, 186, 22, 10, '#c0ab90', ' rx="2" stroke="#a99277"');
+      s += circle(30, 197, 1.6, '#d9725f');
+      s += circle(52, 193, 2.2, '#fffaf0');
+      s += circle(60, 193, 2.2, '#fffaf0');
       s += circle(26, 212, 4.6, '#f0e0c6', ' stroke="#d9c2a0" stroke-width=".8"');
       s += circle(58, 212, 4.6, '#f0e0c6', ' stroke="#d9c2a0" stroke-width=".8"');
       s += circle(88, 212, 4.6, '#f0e0c6', ' stroke="#d9c2a0" stroke-width=".8"');
@@ -539,6 +539,8 @@
           walkTo(a, roomKey, idx);
         }
         a.el.classList.toggle('is-work', !!(a.working && roomKey === 'office'));
+        /* 이름표가 서로 겹치지 않게 한 명 걸러 위/아래로 번갈아 붙인다 */
+        a.el.classList.toggle('is-tag-top', idx % 2 === 1);
       });
     });
   }

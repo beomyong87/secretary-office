@@ -251,18 +251,20 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   background: rgba(255, 253, 246, .93);
   border: 1px solid rgba(198, 174, 134, .55);
   box-shadow: 0 1px 3px rgba(90, 60, 30, .14);
-  font-size: 8px;
+  font-size: 7.8px;
   font-weight: 700;
   color: #55432c;
   white-space: nowrap;
   line-height: 1.35;
 }
+.agent.is-tag-top .agent-tag { top: auto; bottom: 25px; }
 .agent-dot {
   width: 4px; height: 4px; border-radius: 50%;
   background: #6fb06a;
   flex: 0 0 auto;
 }
-.agent.is-work .agent-dot { background: #ef8b3b; }
+.agent.is-work .agent.is-tag-top .agent-tag { top: auto; bottom: 25px; }
+.agent-dot { background: #ef8b3b; }
 
 /* 방 정보 카드 */
 .map-tip {
