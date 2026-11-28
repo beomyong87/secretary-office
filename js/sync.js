@@ -9,7 +9,7 @@
   'use strict';
 
   var SO = global.SO = global.SO || {};
-  var PATHS = ['rooms', 'tasks', 'assistants', 'memos', 'meta'];
+  var PATHS = ['rooms', 'agents', 'tasks', 'assistants', 'memos', 'meta'];
   var POLL_MS = 3000;
 
   var AUTH_SIGNIN_URL = 'https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword';
@@ -274,7 +274,8 @@
     return Promise.all(PATHS.map(function (p) { return get(p, base); }))
       .then(function (res) {
         return {
-          rooms: res[0], tasks: res[1], assistants: res[2], memos: res[3], meta: res[4]
+          rooms: res[0], agents: res[1], tasks: res[2],
+          assistants: res[3], memos: res[4], meta: res[5]
         };
       });
   }
@@ -303,6 +304,7 @@
   function isEmptyDb(remote) {
     if (!remote) return true;
     if (hasAny(remote.tasks) || hasAny(remote.assistants) || hasAny(remote.memos)) return false;
+    if (hasAny(remote.agents)) return false;
     if (remote.rooms && typeof remote.rooms === 'object') {
       var keys = Object.keys(remote.rooms);
       for (var i = 0; i < keys.length; i++) {

@@ -5,12 +5,19 @@
   'use strict';
 
   var SO = global.SO = global.SO || {};
-  var STORAGE_KEY = 'secretaryOffice.v1';
+  var STORAGE_KEY = 'secretaryOffice.v2';
+  var LEGACY_KEY = 'secretaryOffice.v1';
 
-  /* 기본 Gemini 모델 — 무료 API 키에서도 동작하는 모델 */
-  var DEFAULT_GEMINI_MODEL = 'gemini-3.5-flash-lite';
-  /* 예전 기본값으로 저장된 기기는 새 기본값으로 옮긴다 */
-  var LEGACY_GEMINI_MODELS = { 'gemini-2.5-flash': DEFAULT_GEMINI_MODEL };
+  /* 앱에 내장돼 있던 가짜 Gemini 자동응답 봇 — 화면에서는 감춥니다.
+     (DB 노드는 지우지 않습니다. 다른 피클이 남긴 기록은 그대로 둡니다.) */
+  var HIDDEN_AGENT_IDS = { 'a-research': 1, 'a-plan': 1 };
+
+  var ROOM_KEYS = ['office', 'meeting', 'cafe', 'lounge', 'play'];
+  var CHAT_ROOMS = ['command', 'main', 'lounge'];
+
+  /* 피클 캐릭터 색 */
+  var PALETTE = ['#7dbb74', '#69b26f', '#efc14e', '#ef9b62', '#7fa6d6',
+                 '#6f9fdc', '#5b8def', '#84c07a', '#d98fb4', '#9a8ad6'];
 
   /* ---------- 유틸 ---------- */
   function uid(prefix) {
@@ -24,83 +31,64 @@
     return (typeof v === 'string' && v) ? v : (fallback || '');
   }
 
-  function normalizeGeminiModel(v) {
-    var m = str(v, DEFAULT_GEMINI_MODEL).trim();
-    if (!m) return DEFAULT_GEMINI_MODEL;
-    return LEGACY_GEMINI_MODELS[m] || m;
-  }
-
   function me() {
-    return { id: 'me', name: '범용', role: '대장님', icon: '👑' };
+    return { id: 'me', name: '범용', role: '회장님', icon: '👑' };
   }
 
+  /* 아이콘 색을 그대로 몸 색으로 쓰면 누가 누구인지 한눈에 보인다 */
+  var ICON_COLORS = {
+    '🥒': '#79b96f', '🌱': '#8ec97f', '🍀': '#7fbf74', '🌿': '#7fbf74',
+    '🟡': '#eec44d', '🔵': '#6f9fdd', '🟦': '#5b86e0', '🍊': '#ef9a60',
+    '🧭': '#7fa6d6', '📊': '#8fa7c8', '🎯': '#d98f8f', '🧠': '#b79fd9',
+    '🐣': '#f2cf6b', '🦉': '#b49a7c', '☕': '#c39a72', '📎': '#b8b09a',
+    '🗂️': '#c2b394', '✍️': '#c39a7c', '🎮': '#8aa9d6', '🛰️': '#9db4d4'
+  };
+
+  function colorFor(id, index, icon) {
+    if (icon && ICON_COLORS[icon]) return ICON_COLORS[icon];
+    var h = 0;
+    var s = String(id || '');
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) % 9973;
+    return PALETTE[(h + (index || 0)) % PALETTE.length];
+  }
+
+  /* 실제로 비서실에 있는 피클·비서 명단 (DB /assistants 가 비어 있어도 이 명단으로 시작) */
   function defaultAssistants() {
     return [
-      { id: 'a-yong', name: '용이', role: '피클 · 총괄', icon: '🥒', ai: false, pickle: true, createdAt: 1 },
-      { id: 'a-research', name: '리서처', role: '조사 · 리서치', icon: '🔎', ai: true, createdAt: 2 },
-      { id: 'a-plan', name: '기획담당', role: '기획 · 정리', icon: '📐', ai: true, createdAt: 3 }
-    ];
-  }
-
-  function seedMessages(roomId) {
-    if (roomId !== 'command') return [];
-    var t = nowTs();
-    var min = 60 * 1000;
-    return [
-      {
-        id: 'seed-cmd-1', senderId: 'me', senderName: '범용', senderRole: '대장님', senderIcon: '👑',
-        text: '오늘부터 작업은 여기서 지시한다. 작업 받은 사람은 시작하기 전에 먼저 "실행하겠습니다"라고 보고해. 진행 상황도 수시로 남겨줘 @all',
-        ts: t - 42 * min
-      },
-      {
-        id: 'seed-cmd-2', senderId: 'a-research', senderName: '리서처', senderRole: '조사 · 리서치', senderIcon: '🔎',
-        text: '네, 대장님! 앞으로 작업 지시를 받으면 시작하기 전에 먼저 "실행하겠습니다"라고 보고드리고 진행하겠습니다! 🔎',
-        ts: t - 39 * min
-      },
-      {
-        id: 'seed-cmd-3', senderId: 'a-plan', senderName: '기획담당', senderRole: '기획 · 정리', senderIcon: '📐',
-        text: '확인했습니다, 대장님. 지시 받으면 바로 "실행하겠습니다" 보고 후 착수하겠습니다. 📐',
-        ts: t - 37 * min
-      },
-      {
-        id: 'seed-cmd-4', senderId: 'a-yong', senderName: '용이', senderRole: '피클 · 총괄', senderIcon: '🥒',
-        text: '대장님, 비서실 세팅 마쳤습니다. 회의실·작업실·메모 모두 이 화면에서 관리하실 수 있어요.',
-        ts: t - 30 * min
-      }
+      { id: 'a-yong', name: '용이', role: '피클 · 총괄', icon: '🥒', pickle: true, createdAt: 1 },
+      { id: 'a-pickle-taeny', name: '태니', role: '피클 · 비서', icon: '🌱', pickle: true, createdAt: 2 },
+      { id: 'a-dani', name: '다니', role: '피클 · 비서', icon: '🟡', pickle: true, createdAt: 3 },
+      { id: 'a-keyring', name: '키링', role: '피클 · 문서', icon: '🍊', pickle: true, createdAt: 4 },
+      { id: 'a-instinct', name: '인스팅트', role: '피클 · 탐색', icon: '🧭', pickle: true, createdAt: 5 },
+      { id: 'a-tanidani', name: '태니다니', role: '피클 · 비서', icon: '🔵', pickle: true, createdAt: 6 },
+      { id: 'a-cue-taeny', name: '태니큐', role: '큐 · 비서', icon: '🟦', pickle: false, createdAt: 7 }
     ];
   }
 
   function seed() {
     return {
-      version: 1,
+      version: 2,
       officeName: '범용님 합동 비서실',
       rooms: {
+        command: { name: '지휘실', icon: '🎯', messages: [] },
         main: { name: '대회의실', icon: '🏛️', messages: [] },
-        command: { name: '지휘실', icon: '🎯', messages: seedMessages('command') },
         lounge: { name: '라운지', icon: '☕', messages: [] }
       },
-      assistants: defaultAssistants(),
-      tasks: [
-        { id: 'task-1', title: '비서실 요구사항 정리', status: '완료', assignee: '기획담당', createdAt: nowTs() - 86400000 * 2 },
-        { id: 'task-2', title: '실시간 DB 연동 테스트', status: '진행중', assignee: '리서처', createdAt: nowTs() - 86400000 },
-        { id: 'task-3', title: '모바일 화면 마무리 점검', status: '대기', assignee: '용이', createdAt: nowTs() - 3600000 }
-      ],
-      memos: [
-        { id: 'memo-1', text: '회의실은 지휘실을 기본으로 사용한다.', author: '범용', ts: nowTs() - 86400000 },
-        { id: 'memo-2', text: '작업 시작 전 "실행하겠습니다" 보고 규칙은 계속 유지.', author: '범용', ts: nowTs() - 7200000 }
-      ],
+      assistants: mergeRoster(defaultAssistants()),
+      /* /agents/{id} = { room, status, task, updatedAt } — 다른 피클이 직접 남기는 자리 정보 */
+      agents: {},
+      /* /meta/meeting = { calledAt, by } — 회의 소집 */
+      meeting: null,
+      tasks: [],
+      memos: [],
       settings: {
         senderId: 'me',
         firebaseUrl: '',
-        /* 비서실 전용 계정 인증 (이 기기 localStorage에만 저장 · 저장소 코드에는 넣지 않음) */
         firebaseEmail: '',
         firebasePassword: '',
-        firebaseApiKey: '',
-        geminiKey: '',
-        geminiModel: DEFAULT_GEMINI_MODEL,
-        defaultAll: true
+        firebaseApiKey: ''
       },
-      ui: { tab: 'map', room: 'command', taskFilter: 'all', movement: true }
+      ui: { tab: 'chat', room: 'command', taskFilter: 'all', movement: true }
     };
   }
 
@@ -120,15 +108,17 @@
     };
   }
 
-  function normalizeAssistant(raw, fallbackId) {
+  function normalizeAssistant(raw, fallbackId, index) {
     if (!raw || typeof raw !== 'object') return null;
+    var id = str(raw.id, fallbackId || uid('a'));
     return {
-      id: str(raw.id, fallbackId || uid('a')),
+      id: id,
       name: str(raw.name, '비서'),
       role: str(raw.role, '비서'),
-      icon: str(raw.icon, '🙂'),
+      icon: str(raw.icon, '🙂').slice(0, 4),
       ai: !!raw.ai,
       pickle: !!raw.pickle,
+      color: colorFor(id, index, str(raw.icon, '🙂').slice(0, 4)),
       createdAt: Number(raw.createdAt) || nowTs()
     };
   }
@@ -155,10 +145,59 @@
     };
   }
 
+  function objectToArray(obj) {
+    if (!obj || typeof obj !== 'object') return [];
+    return Object.keys(obj).map(function (k) { return { key: k, value: obj[k] }; });
+  }
+
+  /* 숨긴 봇을 제외한 명단에 기본 피클 명단을 합친다 (DB 명단이 일부만 있어도 모두 보이게) */
+  function mergeRoster(rawList) {
+    var out = [];
+    var seen = {};
+    (rawList || []).forEach(function (a, i) {
+      if (!a || HIDDEN_AGENT_IDS[a.id]) return;
+      if (seen[a.id]) return;
+      seen[a.id] = 1;
+      out.push(normalizeAssistant(a, null, i));
+    });
+    defaultAssistants().forEach(function (d, i) {
+      if (seen[d.id]) return;
+      seen[d.id] = 1;
+      out.push(normalizeAssistant(d, null, out.length + i));
+    });
+    out.sort(function (x, y) { return x.createdAt - y.createdAt; });
+    out.forEach(function (a, i) { a.color = colorFor(a.id, i, a.icon); });
+    return out;
+  }
+
+  function normalizeAgents(raw) {
+    var out = {};
+    if (!raw || typeof raw !== 'object') return out;
+    objectToArray(raw).forEach(function (e) {
+      var v = e.value;
+      if (!v || typeof v !== 'object') return;
+      var room = ROOM_KEYS.indexOf(v.room) >= 0 ? v.room : '';
+      if (!room) return;
+      out[e.key] = {
+        room: room,
+        status: str(v.status, ''),
+        task: str(v.task, ''),
+        updatedAt: Number(v.updatedAt) || 0
+      };
+    });
+    return out;
+  }
+
+  function normalizeMeeting(raw) {
+    if (!raw || typeof raw !== 'object') return null;
+    var calledAt = Number(raw.calledAt) || 0;
+    if (!calledAt) return null;
+    return { calledAt: calledAt, by: str(raw.by, '범용') };
+  }
+
   function normalize(raw) {
     var base = seed();
     if (!raw || typeof raw !== 'object') return base;
-
     var s = base;
 
     if (typeof raw.officeName === 'string' && raw.officeName.trim()) {
@@ -180,54 +219,51 @@
       });
     }
 
-    if (Array.isArray(raw.assistants)) {
-      var list = raw.assistants.map(function (a) { return normalizeAssistant(a); }).filter(Boolean);
-      if (list.length) s.assistants = list;
-    } else if (raw.assistants && typeof raw.assistants === 'object') {
-      var alist = objectToArray(raw.assistants).map(function (a) { return normalizeAssistant(a.value, a.key); }).filter(Boolean);
-      if (alist.length) s.assistants = alist;
+    var rawAssistants = null;
+    if (Array.isArray(raw.assistants)) rawAssistants = raw.assistants;
+    else if (raw.assistants && typeof raw.assistants === 'object') {
+      rawAssistants = objectToArray(raw.assistants).map(function (a) {
+        return Object.assign({ id: a.key }, a.value || {});
+      });
     }
+    s.assistants = mergeRoster(rawAssistants);
+
+    s.agents = normalizeAgents(raw.agents);
+    s.meeting = normalizeMeeting(raw.meeting || (raw.meta && raw.meta.meeting));
 
     if (Array.isArray(raw.tasks)) {
       s.tasks = raw.tasks.map(function (t) { return normalizeTask(t); }).filter(Boolean);
     } else if (raw.tasks && typeof raw.tasks === 'object') {
-      s.tasks = objectToArray(raw.tasks).map(function (t) { return normalizeTask(t.value, t.key); }).filter(Boolean);
+      s.tasks = objectToArray(raw.tasks)
+        .map(function (t) { return normalizeTask(Object.assign({ id: t.key }, t.value || {}), t.key); })
+        .filter(Boolean);
     }
 
     if (Array.isArray(raw.memos)) {
       s.memos = raw.memos.map(function (m) { return normalizeMemo(m); }).filter(Boolean);
     } else if (raw.memos && typeof raw.memos === 'object') {
-      s.memos = objectToArray(raw.memos).map(function (m) { return normalizeMemo(m.value, m.key); }).filter(Boolean);
+      s.memos = objectToArray(raw.memos)
+        .map(function (m) { return normalizeMemo(Object.assign({ id: m.key }, m.value || {}), m.key); })
+        .filter(Boolean);
     }
 
     if (raw.settings && typeof raw.settings === 'object') {
       s.settings.senderId = str(raw.settings.senderId, 'me');
       s.settings.firebaseUrl = str(raw.settings.firebaseUrl, '');
       s.settings.firebaseEmail = str(raw.settings.firebaseEmail, '');
-      s.settings.firebasePassword = typeof raw.settings.firebasePassword === 'string' ? raw.settings.firebasePassword : '';
+      s.settings.firebasePassword = typeof raw.settings.firebasePassword === 'string'
+        ? raw.settings.firebasePassword : '';
       s.settings.firebaseApiKey = str(raw.settings.firebaseApiKey, '');
-      s.settings.geminiKey = str(raw.settings.geminiKey, '');
-      s.settings.geminiModel = normalizeGeminiModel(raw.settings.geminiModel);
-      /* 저장된 값이 없으면 기본 ON */
-      s.settings.defaultAll = raw.settings.defaultAll === undefined
-        ? true : !!raw.settings.defaultAll;
     }
 
     if (raw.ui && typeof raw.ui === 'object') {
-      if (['map', 'chat', 'tasks', 'team', 'memos'].indexOf(raw.ui.tab) >= 0) s.ui.tab = raw.ui.tab;
-      /* 이전 버전 저장값(movement 없음)은 첫 화면을 새 오피스 맵으로 한 번 맞춘다 */
-      if (raw.ui.movement === undefined) s.ui.tab = 'map';
+      if (['chat', 'tasks', 'team', 'memos'].indexOf(raw.ui.tab) >= 0) s.ui.tab = raw.ui.tab;
       if (s.rooms[raw.ui.room]) s.ui.room = raw.ui.room;
       if (['all', '대기', '진행중', '완료'].indexOf(raw.ui.taskFilter) >= 0) s.ui.taskFilter = raw.ui.taskFilter;
       s.ui.movement = raw.ui.movement === undefined ? true : !!raw.ui.movement;
     }
 
     return s;
-  }
-
-  function objectToArray(obj) {
-    if (!obj || typeof obj !== 'object') return [];
-    return Object.keys(obj).map(function (k) { return { key: k, value: obj[k] }; });
   }
 
   /* ---------- 상태 ---------- */
@@ -238,15 +274,27 @@
   function loadState() {
     try {
       var raw = global.localStorage.getItem(STORAGE_KEY);
-      if (!raw) return seed();
-      var parsed = JSON.parse(raw);
-      var storedModel = parsed && parsed.settings ? parsed.settings.geminiModel : undefined;
-      var s = normalize(parsed);
-      /* 모델명이 바뀐 경우(마이그레이션)는 다음 저장을 기다리지 않고 바로 확정한다 */
-      if (storedModel !== s.settings.geminiModel) {
-        try { global.localStorage.setItem(STORAGE_KEY, JSON.stringify(s)); } catch (err) { /* ignore */ }
+      if (!raw) {
+        /* 예전 버전(v1)에 저장된 계정·DB 설정만 이어받는다 */
+        var legacy = global.localStorage.getItem(LEGACY_KEY);
+        if (legacy) {
+          var old = JSON.parse(legacy);
+          var fresh = seed();
+          if (old && old.settings) {
+            fresh.settings.firebaseUrl = str(old.settings.firebaseUrl, '');
+            fresh.settings.firebaseEmail = str(old.settings.firebaseEmail, '');
+            fresh.settings.firebasePassword = typeof old.settings.firebasePassword === 'string'
+              ? old.settings.firebasePassword : '';
+            fresh.settings.firebaseApiKey = str(old.settings.firebaseApiKey, '');
+          }
+          if (old && typeof old.officeName === 'string' && old.officeName.trim()) {
+            fresh.officeName = old.officeName.trim();
+          }
+          return fresh;
+        }
+        return seed();
       }
-      return s;
+      return normalize(JSON.parse(raw));
     } catch (err) {
       return seed();
     }
@@ -279,21 +327,33 @@
     if (op) emit(op);
   }
 
+  function findAgent(id) {
+    for (var i = 0; i < state.assistants.length; i++) {
+      if (state.assistants[i].id === id) return state.assistants[i];
+    }
+    return null;
+  }
+
   function resolveSender(id) {
     if (!id || id === 'me') return me();
-    for (var i = 0; i < state.assistants.length; i++) {
-      if (state.assistants[i].id === id) {
-        var a = state.assistants[i];
-        return { id: a.id, name: a.name, role: a.role, icon: a.icon };
-      }
-    }
-    return me();
+    var a = findAgent(id);
+    if (!a) return me();
+    return { id: a.id, name: a.name, role: a.role, icon: a.icon };
+  }
+
+  /* 회의 소집이 살아 있는지 (90분 지나면 자동 해제) */
+  function meetingActive(ts) {
+    if (!state.meeting || !state.meeting.calledAt) return false;
+    var now = ts || nowTs();
+    return now - state.meeting.calledAt < 90 * 60 * 1000;
   }
 
   /* ---------- 공개 API ---------- */
   var api = {
     uid: uid,
-    me: function () { return me(); },
+    me: me,
+    ROOM_KEYS: ROOM_KEYS,
+    CHAT_ROOMS: CHAT_ROOMS,
 
     get: function () { return state; },
 
@@ -306,6 +366,7 @@
     },
 
     resolveSender: resolveSender,
+    findAgent: findAgent,
 
     senderOptions: function () {
       var opts = [{ id: 'me', name: me().name, role: me().role, icon: me().icon }];
@@ -315,16 +376,17 @@
       return opts;
     },
 
+    meetingActive: meetingActive,
+
     /* --- UI --- */
     setTab: function (tab) {
-      if (['map', 'chat', 'tasks', 'team', 'memos'].indexOf(tab) < 0) return;
+      if (['chat', 'tasks', 'team', 'memos'].indexOf(tab) < 0) return;
       if (state.ui.tab === tab) return;
       state.ui.tab = tab;
       persist();
       notify();
     },
 
-    /* 오피스 맵 캐릭터 움직임 (이 기기에만 저장 · DB로 동기화되지 않음) */
     setMovement: function (on) {
       var v = !!on;
       if (state.ui.movement === v) return;
@@ -368,6 +430,38 @@
       return msg;
     },
 
+    /* --- 회의 소집 --- */
+    callMeeting: function () {
+      var m = { calledAt: nowTs(), by: me().name };
+      state.meeting = m;
+      persist();
+      notify();
+      emit({ type: 'set', path: 'meta/meeting', value: m });
+      return m;
+    },
+
+    dismissMeeting: function () {
+      state.meeting = null;
+      persist();
+      notify();
+      emit({ type: 'remove', path: 'meta/meeting' });
+    },
+
+    /* --- 에이전트 자리 --- */
+    setAgentRoom: function (id, room, extra) {
+      if (ROOM_KEYS.indexOf(room) < 0) return;
+      var v = {
+        room: room,
+        status: str(extra && extra.status, ''),
+        task: str(extra && extra.task, ''),
+        updatedAt: nowTs()
+      };
+      state.agents[id] = v;
+      persist();
+      notify();
+      emit({ type: 'set', path: 'agents/' + id, value: v });
+    },
+
     /* --- 작업 --- */
     addTask: function (title, assignee) {
       var t = String(title || '').trim();
@@ -400,15 +494,16 @@
       commit({ type: 'remove', path: 'tasks/' + id });
     },
 
-    /* --- 비서 --- */
+    /* --- 피클 --- */
     addAssistant: function (data) {
       var a = {
         id: uid('a'),
         name: String(data.name || '').trim().slice(0, 20) || '비서',
         role: String(data.role || '').trim().slice(0, 30) || '비서',
         icon: String(data.icon || '🙂').slice(0, 4) || '🙂',
-        ai: !!data.ai,
-        pickle: false,
+        ai: false,
+        pickle: !!data.pickle,
+        color: colorFor(data.id || 'new', state.assistants.length),
         createdAt: nowTs()
       };
       state.assistants.push(a);
@@ -417,13 +512,11 @@
     },
 
     updateAssistant: function (id, patch) {
-      var a = null;
-      state.assistants.forEach(function (x) { if (x.id === id) a = x; });
+      var a = findAgent(id);
       if (!a || !patch) return;
       if (typeof patch.name === 'string' && patch.name.trim()) a.name = patch.name.trim().slice(0, 20);
       if (typeof patch.role === 'string' && patch.role.trim()) a.role = patch.role.trim().slice(0, 30);
       if (typeof patch.icon === 'string' && patch.icon) a.icon = patch.icon.slice(0, 4);
-      if (typeof patch.ai === 'boolean') a.ai = patch.ai;
       commit({ type: 'set', path: 'assistants/' + a.id, value: a });
       return a;
     },
@@ -442,12 +535,7 @@
     addMemo: function (text) {
       var body = String(text || '').trim();
       if (!body) return null;
-      var memo = {
-        id: uid('memo'),
-        text: body.slice(0, 1000),
-        author: me().name,
-        ts: nowTs()
-      };
+      var memo = { id: uid('memo'), text: body.slice(0, 1000), author: me().name, ts: nowTs() };
       state.memos.unshift(memo);
       commit({ type: 'set', path: 'memos/' + memo.id, value: memo });
       return memo;
@@ -469,15 +557,6 @@
       notify();
     },
 
-    /* @all 기본 토글 (이 기기에만 저장 · DB로 동기화되지 않음) */
-    setDefaultAll: function (on) {
-      var v = !!on;
-      if (state.settings.defaultAll === v) return;
-      state.settings.defaultAll = v;
-      persist();
-      notify();
-    },
-
     renameOffice: function (name) {
       var n = String(name || '').trim().slice(0, 40);
       if (!n || n === state.officeName) return;
@@ -491,12 +570,6 @@
       if (typeof patch.firebaseEmail === 'string') state.settings.firebaseEmail = patch.firebaseEmail.trim();
       if (typeof patch.firebasePassword === 'string') state.settings.firebasePassword = patch.firebasePassword;
       if (typeof patch.firebaseApiKey === 'string') state.settings.firebaseApiKey = patch.firebaseApiKey.trim();
-      if (typeof patch.geminiKey === 'string') state.settings.geminiKey = patch.geminiKey.trim();
-      if (typeof patch.geminiModel === 'string' && patch.geminiModel.trim()) {
-        state.settings.geminiModel = normalizeGeminiModel(patch.geminiModel);
-      }
-      if (typeof patch.defaultAll === 'boolean') state.settings.defaultAll = patch.defaultAll;
-      if (!state.settings.geminiModel) state.settings.geminiModel = DEFAULT_GEMINI_MODEL;
       persist();
       notify();
     },
@@ -524,6 +597,12 @@
       if (remote.meta && typeof remote.meta.officeName === 'string' && remote.meta.officeName.trim()) {
         state.officeName = remote.meta.officeName.trim().slice(0, 40);
       }
+      if (remote.meta && typeof remote.meta === 'object') {
+        var remoteMeeting = normalizeMeeting(remote.meta.meeting);
+        if (remoteMeeting) state.meeting = remoteMeeting;
+        /* 다른 기기에서 해산한 경우 — 내 소집 요청이 DB에 닿을 시간은 남겨 둔다 */
+        else if (state.meeting && Date.now() - state.meeting.calledAt > 12000) state.meeting = null;
+      }
 
       if (remote.rooms && typeof remote.rooms === 'object') {
         Object.keys(state.rooms).forEach(function (rid) {
@@ -531,32 +610,34 @@
           if (!src || typeof src !== 'object') return;
           if (typeof src.name === 'string' && src.name) state.rooms[rid].name = src.name;
           if (typeof src.icon === 'string' && src.icon) state.rooms[rid].icon = src.icon;
-          var msgs = objectToArray(src.messages)
+          state.rooms[rid].messages = objectToArray(src.messages)
             .map(function (m) { return normalizeMessage(m.value, m.key); })
             .filter(Boolean)
             .sort(function (a, b) { return a.ts - b.ts; });
-          state.rooms[rid].messages = msgs;
         });
       }
 
       if (remote.assistants !== undefined && remote.assistants !== null) {
-        var alist = objectToArray(remote.assistants)
-          .map(function (a) { return normalizeAssistant(a.value, a.key); })
-          .filter(Boolean)
-          .sort(function (a, b) { return a.createdAt - b.createdAt; });
-        if (alist.length) state.assistants = alist;
+        var rawList = objectToArray(remote.assistants).map(function (a) {
+          return Object.assign({ id: a.key }, a.value || {});
+        });
+        if (rawList.length) state.assistants = mergeRoster(rawList);
+      }
+
+      if (remote.agents !== undefined) {
+        state.agents = normalizeAgents(remote.agents);
       }
 
       if (remote.tasks !== undefined && remote.tasks !== null) {
         state.tasks = objectToArray(remote.tasks)
-          .map(function (t) { return normalizeTask(t.value, t.key); })
+          .map(function (t) { return normalizeTask(Object.assign({ id: t.key }, t.value || {}), t.key); })
           .filter(Boolean)
           .sort(function (a, b) { return a.createdAt - b.createdAt; });
       }
 
       if (remote.memos !== undefined && remote.memos !== null) {
         state.memos = objectToArray(remote.memos)
-          .map(function (m) { return normalizeMemo(m.value, m.key); })
+          .map(function (m) { return normalizeMemo(Object.assign({ id: m.key }, m.value || {}), m.key); })
           .filter(Boolean)
           .sort(function (a, b) { return b.ts - a.ts; });
       }
