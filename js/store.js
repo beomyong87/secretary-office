@@ -88,7 +88,7 @@
         firebasePassword: '',
         firebaseApiKey: ''
       },
-      ui: { tab: 'chat', room: 'command', taskFilter: 'all', movement: true }
+      ui: { tab: 'chat', room: 'command', taskFilter: 'all', movement: true, mapOpen: true }
     };
   }
 
@@ -261,6 +261,7 @@
       if (s.rooms[raw.ui.room]) s.ui.room = raw.ui.room;
       if (['all', '대기', '진행중', '완료'].indexOf(raw.ui.taskFilter) >= 0) s.ui.taskFilter = raw.ui.taskFilter;
       s.ui.movement = raw.ui.movement === undefined ? true : !!raw.ui.movement;
+      s.ui.mapOpen = raw.ui.mapOpen === undefined ? true : !!raw.ui.mapOpen;
     }
 
     return s;
@@ -383,6 +384,14 @@
       if (['chat', 'tasks', 'team', 'memos'].indexOf(tab) < 0) return;
       if (state.ui.tab === tab) return;
       state.ui.tab = tab;
+      persist();
+      notify();
+    },
+
+    setMapOpen: function (on) {
+      var v = !!on;
+      if (state.ui.mapOpen === v) return;
+      state.ui.mapOpen = v;
       persist();
       notify();
     },

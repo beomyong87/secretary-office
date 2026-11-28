@@ -177,6 +177,8 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   border-color: #cbe3d1;
   background: #eef8f0;
 }
+.app.is-map-off .map-wrap { display: none; }
+.app.is-map-off #mapToggle { color: var(--brown-700); background: #f6e9d2; border-color: #e0cba6; }
 .mapbar-info, .mapbar-state {
   padding: 2px 8px;
   border-radius: 20px;

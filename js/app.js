@@ -173,6 +173,10 @@
   }
 
   function renderMapBar(s, plan) {
+    var open = s.ui.mapOpen !== false;
+    dom.app.classList.toggle('is-map-off', !open);
+    dom.mapToggle.setAttribute('aria-pressed', open ? 'true' : 'false');
+    dom.mapToggleLabel.textContent = open ? '지도' : '지도 펴기';
     var moving = !!s.ui.movement;
     dom.motionToggle.classList.toggle('is-on', moving);
     dom.motionToggle.setAttribute('aria-pressed', moving ? 'true' : 'false');
@@ -735,6 +739,11 @@
       if (btn) store.setTab(btn.getAttribute('data-tab'));
     });
 
+    dom.mapToggle.addEventListener('click', function () {
+      var on = store.get().ui.mapOpen === false;
+      store.setMapOpen(on);
+    });
+
     dom.motionToggle.addEventListener('click', function () {
       var on = !store.get().ui.movement;
       store.setMovement(on);
@@ -932,6 +941,9 @@
     dom.motionLabel = $('motionLabel');
     dom.mapCount = $('mapCount');
     dom.meetState = $('meetState');
+    dom.app = $('app');
+    dom.mapToggle = $('mapToggle');
+    dom.mapToggleLabel = $('mapToggleLabel');
     dom.mapWrap = $('mapWrap');
     dom.mapStage = $('mapStage');
     dom.mapTip = $('mapTip');
