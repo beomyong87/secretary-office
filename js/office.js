@@ -407,6 +407,11 @@
   }
 
   function step(a, dt) {
+    /* 한꺼번에 몰려 나가지 않게 조금씩 시차를 두고 출발한다 */
+    if (a.waitUntil) {
+      if (Date.now() < a.waitUntil) return;
+      a.waitUntil = 0;
+    }
     if (!a.path.length) {
       if (a.walking) {
         a.walking = false;
@@ -476,8 +481,11 @@
 
     var startId = nearestStartNode(a);
     var route = dijkstra(startId, targetNode) || [];
+    var lane = a.lane || 0;
     var pts = route.map(function (id) {
-      return { x: nodes[id].x, y: nodes[id].y, node: id };
+      /* 복도에서는 서로 부딪히지 않게 차선을 살짝 비켜 걷는다 */
+      var dx = id.charAt(0) === 'c' ? lane : (id.charAt(0) === 'd' ? lane / 2 : 0);
+      return { x: nodes[id].x + dx, y: nodes[id].y, node: id };
     });
 
     a.path = pts;
@@ -536,6 +544,9 @@
             place(a);
           }
         } else {
+          if (a.roomKey !== roomKey && !a.walking) {
+            a.waitUntil = Date.now() + Math.round(Math.random() * 900) + i * 180;
+          }
           walkTo(a, roomKey, idx);
         }
         a.el.classList.toggle('is-work', !!(a.working && roomKey === 'office'));
@@ -641,6 +652,7 @@
             roomKey: room,
             nodeId: 's_' + room + '_0',
             seatIndex: 0,
+            lane: ((a.id.charCodeAt(1) || 0) % 3 - 1) * 6,
             facingLeft: false,
             speed: SPEED * (0.9 + Math.random() * 0.25),
             el: null,

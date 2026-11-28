@@ -535,7 +535,9 @@ code { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: .
   box-shadow: var(--shadow-1);
   margin-bottom: 10px;
 }
-.add-form-row { display: flex; gap: 6px; }
+.add-form-row { display: flex; gap: 6px; align-items: stretch; }
+.add-form-row .field { height: 38px; }
+.add-form-row .btn { flex: 0 0 auto; height: 38px; white-space: nowrap; }
 .field {
   width: 100%;
   padding: 8px 10px;
