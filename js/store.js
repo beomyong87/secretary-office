@@ -12,6 +12,39 @@
      (DB 노드는 지우지 않습니다. 다른 피클이 남긴 기록은 그대로 둡니다.) */
   var HIDDEN_AGENT_IDS = { 'a-research': 1, 'a-plan': 1 };
 
+  /* 비서실에서 내보낸 비서 — 2026-11-30 태니큐(a-cue-taeny).
+     앱 기본 명단·DB /assistants·브라우저 localStorage 캐시 어디에 남아 있어도
+     불러올 때 걷어내서 지도·명단·보내는 사람 목록에 다시 나오지 않게 합니다.
+     (지난 대화는 메시지 자체에 senderName·senderIcon이 저장돼 있어 그대로 보입니다.) */
+  var REMOVED_AGENT_IDS = { 'a-cue-taeny': 1 };
+
+  function isRemovedAgent(id) { return !!REMOVED_AGENT_IDS[id]; }
+
+  /* 캐시된 상태에서 걷어낸 비서 흔적을 지운다. 지웠으면 true. */
+  function stripRemovedAgents(raw) {
+    if (!raw || typeof raw !== 'object') return false;
+    var changed = false;
+    var list = raw.assistants;
+    if (Array.isArray(list)) {
+      var kept = list.filter(function (a) { return !(a && REMOVED_AGENT_IDS[a.id]); });
+      if (kept.length !== list.length) { raw.assistants = kept; changed = true; }
+    } else if (list && typeof list === 'object') {
+      Object.keys(list).forEach(function (k) {
+        if (REMOVED_AGENT_IDS[k]) { delete list[k]; changed = true; }
+      });
+    }
+    if (raw.agents && typeof raw.agents === 'object') {
+      Object.keys(raw.agents).forEach(function (k) {
+        if (REMOVED_AGENT_IDS[k]) { delete raw.agents[k]; changed = true; }
+      });
+    }
+    if (raw.settings && REMOVED_AGENT_IDS[raw.settings.senderId]) {
+      raw.settings.senderId = 'me';
+      changed = true;
+    }
+    return changed;
+  }
+
   var ROOM_KEYS = ['office', 'meeting', 'cafe', 'lounge', 'play'];
   var CHAT_ROOMS = ['command', 'main', 'lounge'];
 
@@ -60,8 +93,7 @@
       { id: 'a-dani', name: '다니', role: '피클 · 비서', icon: '🟡', pickle: true, createdAt: 3 },
       { id: 'a-keyring', name: '키링', role: '피클 · 문서', icon: '🍊', pickle: true, createdAt: 4 },
       { id: 'a-instinct', name: '인스팅트', role: '피클 · 탐색', icon: '🧭', pickle: true, createdAt: 5 },
-      { id: 'a-tanidani', name: '태니다니', role: '피클 · 비서', icon: '🔵', pickle: true, createdAt: 6 },
-      { id: 'a-cue-taeny', name: '태니큐', role: '큐 · 비서', icon: '🟦', pickle: false, createdAt: 7 }
+      { id: 'a-tanidani', name: '태니다니', role: '피클 · 비서', icon: '🔵', pickle: true, createdAt: 6 }
     ];
   }
 
@@ -155,7 +187,7 @@
     var out = [];
     var seen = {};
     (rawList || []).forEach(function (a, i) {
-      if (!a || HIDDEN_AGENT_IDS[a.id]) return;
+      if (!a || HIDDEN_AGENT_IDS[a.id] || isRemovedAgent(a.id)) return;
       if (seen[a.id]) return;
       seen[a.id] = 1;
       out.push(normalizeAssistant(a, null, i));
@@ -176,6 +208,7 @@
     objectToArray(raw).forEach(function (e) {
       var v = e.value;
       if (!v || typeof v !== 'object') return;
+      if (isRemovedAgent(e.key)) return;
       var room = ROOM_KEYS.indexOf(v.room) >= 0 ? v.room : '';
       if (!room) return;
       out[e.key] = {
@@ -254,6 +287,8 @@
       s.settings.firebasePassword = typeof raw.settings.firebasePassword === 'string'
         ? raw.settings.firebasePassword : '';
       s.settings.firebaseApiKey = str(raw.settings.firebaseApiKey, '');
+      /* 내보낸 비서가 보내는 사람으로 남아 있으면 회장님으로 되돌린다 */
+      if (REMOVED_AGENT_IDS[s.settings.senderId]) s.settings.senderId = 'me';
     }
 
     if (raw.ui && typeof raw.ui === 'object') {
@@ -295,19 +330,26 @@
         }
         return seed();
       }
-      return normalize(JSON.parse(raw));
+      var parsed = JSON.parse(raw);
+      /* 캐시에 남은 내보낸 비서는 한 번만 지워서 다시 저장한다 */
+      if (stripRemovedAgents(parsed)) persistTo(STORAGE_KEY, parsed);
+      return normalize(parsed);
     } catch (err) {
       return seed();
     }
   }
 
-  function persist() {
+  function persistTo(key, value) {
     try {
-      global.localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      global.localStorage.setItem(key, JSON.stringify(value));
       return true;
     } catch (err) {
       return false;
     }
+  }
+
+  function persist() {
+    return persistTo(STORAGE_KEY, state);
   }
 
   function notify() {
