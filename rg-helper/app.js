@@ -293,7 +293,7 @@
     $('feeRate').value = calc.feeRate ? String(calc.feeRate) : '';
     $('feeVat').checked = calc.feeVat;
     $('taxMode').value = calc.taxMode;
-    $('shipSize').value = matchShipSize(calc.ship);
+    $('shipSize').value = calc.shipSize === 'custom' ? 'custom' : matchShipSize(calc.ship);
 
     var size = null;
     for (var i = 0; i < Core.SHIP_SIZES.length; i++) {
