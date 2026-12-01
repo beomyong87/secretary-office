@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>로켓그로스 마진 도우미</title>
+<meta name="description" content="쿠팡 로켓그로스 판매가와 원가로 순이익·마진율·손익분기 판가를 바로 계산하고, 상품별 준비 체크리스트를 관리하는 모바일 도구.">
+<meta name="theme-color" content="#f3f4f7">
+<meta name="color-scheme" content="light">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="RG 마진">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon.svg">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="app">
+
+  <header class="hd">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 2.8c2.9 1.9 4.6 5 4.6 8.4l-2 2.1H9.4l-2-2.1c0-3.4 1.7-6.5 4.6-8.4Z" fill="#fff"/>
+          <circle cx="12" cy="8.6" r="1.7" fill="#1c56cc"/>
+          <path d="M9.4 14.6 7.3 19l3-1.2 1.7 3.2 1.7-3.2 3 1.2-2.1-4.4H9.4Z" fill="#fff" opacity=".85"/>
+        </svg>
+      </span>
+      <div class="brand-txt">
+        <h1>로켓그로스 마진 도우미</h1>
+        <p id="subtitle">판매가만 넣으면 순이익·손익분기 판가까지</p>
+      </div>
+    </div>
+  </header>
+
+  <main>
+
+    <!-- ========== 마진 계산기 ========== -->
+    <section id="view-calc" class="view" role="tabpanel" aria-label="마진 계산기">
+      <button type="button" class="preset" id="presetBtn">
+        <span class="preset-ico" aria-hidden="true">⚡</span>
+        <span class="preset-txt">
+          <b>예시로 채워 보기</b>
+          <small>압축파우치 7종 · 판매가 21,900원 / 원가 13,500원</small>
+        </span>
+      </button>
+
+      <section class="card">
+        <div class="card-hd">
+          <h2>판매가와 원가</h2>
+          <button class="text-btn" id="resetBtn" type="button">초기화</button>
+        </div>
+        <label class="field">
+          <span class="lb">판매가 <em>고객 결제가 · VAT 포함</em></span>
+          <span class="input-wrap">
+            <input id="price" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="판매가">
+            <span class="unit">원</span>
+          </span>
+        </label>
+        <label class="field">
+          <span class="lb">상품 원가 <em>매입가 · VAT 포함</em></span>
+          <span class="input-wrap">
+            <input id="cost" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="상품 원가">
+            <span class="unit">원</span>
+          </span>
+        </label>
+      </section>
+
+      <section class="card">
+        <div class="card-hd"><h2>쿠팡 비용</h2></div>
+
+        <label class="field">
+          <span class="lb">카테고리 수수료율</span>
+          <span class="input-wrap">
+            <input id="feeRate" type="text" inputmode="decimal" autocomplete="off" placeholder="10.8" aria-label="카테고리 수수료율">
+            <span class="unit">%</span>
+          </span>
+          <span class="hint" id="feeHint">실효 11.88% 적용 중 · 수수료 부가세 포함</span>
+        </label>
+
+        <label class="switch">
+          <span>수수료 부가세 포함 (×1.1)</span>
+          <input type="checkbox" id="feeVat" checked>
+          <i aria-hidden="true"></i>
+        </label>
+
+        <label class="field">
+          <span class="lb">로켓그로스 포장 사이즈</span>
+          <span class="select-wrap"><select id="shipSize" aria-label="로켓그로스 포장 사이즈"></select></span>
+        </label>
+
+        <label class="field">
+          <span class="lb">입출고·배송비 <em>수정 가능</em></span>
+          <span class="input-wrap">
+            <input id="ship" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="입출고 배송비">
+            <span class="unit">원</span>
+          </span>
+          <span class="hint" id="shipHint">쿠팡 공개 요금표의 사이즈별 최저가(2027-01-31까지 프로모션, VAT 별도). 실제 청구액은 WING 정산서에서 확인하세요.</span>
+        </label>
+
+        <label class="field">
+          <span class="lb">광고비·기타 비용 <em>건당</em></span>
+          <span class="input-wrap">
+            <input id="ad" class="num" type="text" inputmode="numeric" autocomplete="off" placeholder="0" aria-label="광고비 및 기타 비용">
+            <span class="unit">원</span>
+          </span>
+        </label>
+
+        <label class="field">
+          <span class="lb">부가세 정산 방식</span>
+          <span class="select-wrap">
+            <select id="taxMode" aria-label="부가세 정산 방식">
+              <option value="general">일반과세 · 매입세액 공제</option>
+              <option value="simple">간이과세 · 소매 부가율 15%</option>
+              <option value="none">부가세 제외 · 단순 계산</option>
+            </select>
+          </span>
+        </label>
+      </section>
+
+      <section class="card result" id="resultCard" aria-live="polite">
+        <div class="card-hd"><h2>계산 결과</h2></div>
+        <div class="res-head">
+          <span class="lb">건당 순이익</span>
+          <strong class="big zero" id="net">0원</strong>
+          <span class="res-note" id="netNote">판매가와 원가를 입력해 주세요</span>
+        </div>
+
+        <div class="metrics">
+          <div class="metric"><span>마진율</span><b id="margin">—</b></div>
+          <div class="metric"><span>ROI</span><b id="roi">—</b></div>
+          <div class="metric"><span>예상 정산액</span><b id="settle">0원</b></div>
+        </div>
+
+        <div class="bep-box">
+          <div>
+            <span>손익분기 최소 판가</span>
+            <b id="bep">—</b>
+          </div>
+          <p id="bepNote">이 가격보다 낮으면 손해예요</p>
+        </div>
+
+        <details class="detail">
+          <summary>정산 내역과 계산 근거</summary>
+          <ul class="rows" id="rows"></ul>
+          <p class="foot">모든 금액은 VAT 포함 가격 기준입니다. ROI = 순이익 ÷ (상품 원가 + 광고비). 실제 정산은 반품·쿠폰·보관료에 따라 달라질 수 있으니 참고용으로만 사용하세요.</p>
+        </details>
+      </section>
+    </section>
+
+    <!-- ========== 상품 준비 ========== -->
+    <section id="view-prep" class="view" role="tabpanel" aria-label="상품 준비" hidden>
+      <section class="card">
+        <div class="card-hd">
+          <h2>내 상품 <span class="count" id="prodCount">0</span></h2>
+          <button class="btn small" id="newBtn" type="button">+ 새 상품</button>
+        </div>
+        <div class="prod-list" id="prodList"></div>
+        <p class="empty" id="prodEmpty">아직 준비 중인 상품이 없어요.<br>‘새 상품’을 눌러 첫 상품을 정리해 보세요.</p>
+      </section>
+
+      <section class="card" id="editorCard" hidden>
+        <div class="card-hd">
+          <h2 id="editorTitle">새 상품 준비</h2>
+          <button class="text-btn" id="closeEditorBtn" type="button">닫기</button>
+        </div>
+
+        <label class="field">
+          <span class="lb">상품명</span>
+          <span class="input-wrap flat">
+            <input id="pName" type="text" maxlength="80" autocomplete="off" placeholder="예: 압축파우치 7종 세트">
+          </span>
+        </label>
+
+        <label class="field">
+          <span class="lb">1줄 가설 <em>누가 · 어떤 불편을 · 얼마에</em></span>
+          <span class="input-wrap flat tall">
+            <textarea id="pHypo" rows="2" maxlength="200" placeholder="예: 30대 주부 · 김치 냄새가 새는 불편 · 19,900원"></textarea>
+          </span>
+        </label>
+
+        <div class="field">
+          <span class="lb">경쟁사 1점 후기 불만 포인트 <em>최대 3개</em></span>
+          <span class="input-wrap flat"><input id="pc0" type="text" maxlength="120" placeholder="예: 지퍼가 한 달 만에 터짐" autocomplete="off"></span>
+          <span class="input-wrap flat" style="margin-top:8px"><input id="pc1" type="text" maxlength="120" placeholder="예: 냄새가 배어서 못 씀" autocomplete="off"></span>
+          <span class="input-wrap flat" style="margin-top:8px"><input id="pc2" type="text" maxlength="120" placeholder="예: 사이즈가 사진보다 작음" autocomplete="off"></span>
+        </div>
+
+        <label class="field">
+          <span class="lb">핵심 소구점 · 후킹 카피</span>
+          <span class="input-wrap flat tall">
+            <textarea id="pHook" rows="3" maxlength="300" placeholder="예: 한 번 밀봉하면 냄새도 습기도 새지 않는 이중 지퍼"></textarea>
+          </span>
+        </label>
+
+        <div class="field">
+          <span class="lb">준비 체크리스트</span>
+          <div class="checks" id="checks"></div>
+        </div>
+
+        <div class="editor-actions">
+          <button class="btn primary" id="saveBtn" type="button">저장하기</button>
+          <div class="row2">
+            <button class="btn ghost" id="cancelBtn" type="button">취소</button>
+            <button class="btn danger" id="deleteBtn" type="button" hidden>삭제</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-hd"><h2>백업</h2></div>
+        <div class="field" style="padding-top:4px">
+          <button class="btn ghost" id="exportBtn" type="button">JSON으로 내보내기</button>
+          <span class="hint">저장한 상품은 이 브라우저(이 기기)에만 보관돼요. 폰을 바꾸거나 인터넷 기록을 지우기 전에 꼭 내보내 두세요.</span>
+        </div>
+      </section>
+    </section>
+
+  </main>
+
+  <nav class="tabbar" role="tablist" aria-label="화면 전환">
+    <button class="tab is-active" id="tabCalc" data-view="calc" role="tab" aria-selected="true" type="button">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <rect x="4.2" y="2.8" width="15.6" height="18.4" rx="3" stroke="currentColor" stroke-width="1.8"/>
+        <path d="M8 7.6h8M8 12h3.2M12.8 12H16M8 16.4h3.2M12.8 16.4H16" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+      </svg>
+      <span>마진 계산기</span>
+    </button>
+    <button class="tab" id="tabPrep" data-view="prep" role="tab" aria-selected="false" type="button">
+      <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M4.5 6.8h15M4.5 12h15M4.5 17.2h9.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>
+        <circle cx="18.4" cy="17.2" r="2.2" stroke="currentColor" stroke-width="1.8"/>
+      </svg>
+      <span>상품 준비</span>
+    </button>
+  </nav>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+</div>
+
+<script src="core.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

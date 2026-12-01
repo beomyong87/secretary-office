@@ -1,0 +1,19 @@
+{
+  "name": "로켓그로스 마진 도우미",
+  "short_name": "RG 마진",
+  "description": "쿠팡 로켓그로스 판매가·원가로 순이익, 마진율, 손익분기 판가를 계산하고 상품 준비 체크리스트를 관리하는 모바일 도구.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f3f4f7",
+  "theme_color": "#f3f4f7",
+  "lang": "ko",
+  "icons": [
+    {
+      "src": "icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

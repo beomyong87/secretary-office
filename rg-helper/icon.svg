@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="로켓그로스 마진 도우미">
+  <rect width="64" height="64" rx="14" fill="#2b6ef6"/>
+  <path d="M32 12.5c7.2 4.6 11.4 12 11.4 20.4l-4.6 4.9H25.2l-4.6-4.9c0-8.4 4.2-15.8 11.4-20.4Z" fill="#fff"/>
+  <circle cx="32" cy="27.5" r="4.2" fill="#2b6ef6"/>
+  <path d="M25.2 40.4 20.6 50l7.4-2.9L32 55l4-7.9 7.4 2.9-4.6-9.6H25.2Z" fill="#fff" opacity=".9"/>
+</svg>
