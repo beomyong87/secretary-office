@@ -271,8 +271,8 @@
         var gap = calc.price - bep;
         $('bep').textContent = money(bep) + '원';
         $('bepNote').textContent = gap >= 0
-          ? '지금보다 ' + money(gap) + '원 낮아도 본전'
-          : '지금 판가는 본전보다 ' + money(-gap) + '원 낮아요';
+          ? '본전까지 ' + money(gap) + '원 여유'
+          : '본전까지 ' + money(-gap) + '원 부족';
       }
     }
 
