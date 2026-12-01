@@ -1580,6 +1580,11 @@
     return fbRequest(rootUrl(path), { method: 'PUT', body: JSON.stringify(value) });
   }
 
+  // 방 주인 표(지움) · 이름 도장처럼 방 밖 맨 위 자리를 지울 때.
+  function fbRootDel(path) {
+    return fbRequest(rootUrl(path), { method: 'DELETE' });
+  }
+
   function runWrites(room, writes) {
     // 증명은 방 밖(증명/<방>)에 먼저 쓰고, 같은 열쇠(id)로 방 안 쓰기를 잇는다.
     // 방 밖과 방 안을 한 PATCH 로 묶으려면 root .write 가 열려야 해서(방 전체가 뚫림) 이 순서를 골랐다 — PRD §5 허용.
@@ -4618,6 +4623,14 @@
     all[ROOM_KEY][name] = seal;
     savePref('pickles_seals', JSON.stringify(all));
   }
+  function forgetSeal(room, name) {
+    var all = sealsAll();
+    if (all[room] && all[room][name]) {
+      delete all[room][name];
+      savePref('pickles_seals', JSON.stringify(all));
+    }
+  }
+
   function randomSeal() {
     var bytes = new Uint8Array(18);
     if (window.crypto && window.crypto.getRandomValues) {
@@ -4792,6 +4805,11 @@
     } else {
       html += '<p class="small-note">짝 없음</p>';
     }
+    if (roomOwner(ROOM_KEY)) {
+      html += '<div class="act"><h4>사무실에서 내보내기</h4>'
+        + '<p class="small-note">방 주인만 할 수 있어요. 이 피클을 사무실 명단에서 지웁니다 — 말과 기록은 남고, 이 이름의 자리와 도장은 지워져 다시 부르면 새로 들어와요.</p>'
+        + '<div class="inline-form"><button id="pickle-remove" class="btn ghost" type="button">사무실에서 내보내기</button></div></div>';
+    }
     document.getElementById('modal-body').innerHTML = html;
     bindAct(p);
   }
@@ -4907,6 +4925,14 @@
     });
     bind('sticker-send', function () {
       actCall('addSticker', [ROOM_KEY, me, target], '스티커를 붙였어요');
+    });
+    bind('pickle-remove', function () {
+      var mine = myName() === target;
+      var ask = '「' + target + '」을(를) 사무실에서 내보낼까요?'
+        + (mine ? '\n\n지금 이 폰에서 나로 쓰고 있는 이름이에요.' : '')
+        + '\n\n말과 기록은 남고, 이 피클의 자리와 도장이 지워져요. 다시 부르면 새로 들어와요.';
+      if (!window.confirm(ask)) return;
+      removePickleFromRoom(target);
     });
   }
 
@@ -6671,6 +6697,49 @@
 
   function roomOwner(room) {
     try { return String(localStorage.getItem('pickles_room_owner_' + room) || ''); } catch (e) { return ''; }
+  }
+
+  // 방 주인 — 피클을 사무실에서 내보낸다. 지우기(DELETE) 요청에는 본문이 없어 규칙에 비밀을 실을 수 없으므로,
+  // 방 주인 비밀을 담은 한 번짜리 표(지움/<방>/<이름>)를 먼저 남기고, 그 표가 살아 있는 5분 안에만 규칙이 지우기를 허락한다.
+  function removePickleFromRoom(name) {
+    var room = ROOM_KEY;
+    var key = safeKey(name);
+    var owner = roomOwner(room);
+    if (!owner) {
+      setActNote('이 폰에는 방 주인 확인 값이 없어요 — 사무실을 만든 폰에서만 내보낼 수 있어요.');
+      return;
+    }
+    var btn = document.getElementById('pickle-remove');
+    var note = document.createElement('p');
+    note.className = 'small-note';
+    note.textContent = '내보내는 중…';
+    var body = document.getElementById('modal-body');
+    if (body) body.appendChild(note);
+    var restore = function () {
+      if (btn) { btn.disabled = false; btn.textContent = '사무실에서 내보내기'; }
+    };
+    if (btn) { btn.disabled = true; btn.textContent = '내보내는 중…'; }
+    fbRootPut('지움/' + room + '/' + key, { act: 'del', op: owner, ts: Date.now() }).then(function () {
+      return fbDel(room, '피클/' + key);
+    }).then(function () {
+      // 표가 살아 있는 동안 이름 도장도 함께 지운다 — 이름이 다시풀려 새로 부를 수 있게.
+      return fbRootDel('도장/' + room + '/' + key).catch(function () {});
+    }).then(function () {
+      return fbDel(room, '단골/' + key).catch(function () {});
+    }).then(function () {
+      return fbRootDel('지움/' + room + '/' + key).catch(function () {});
+    }).then(function () {
+      forgetSeal(room, name);
+      note.textContent = '「' + name + '」을(를) 사무실에서 내보냈어요';
+      restore();
+      closeAct();
+      refresh();
+    }).catch(function (err) {
+      restore();
+      note.textContent = err && err.status === 401
+        ? '내보내지 못했어요 — 방 주인 확인 값이 맞는지 확인해 주세요'
+        : '내보내지 못했어요 — 잠시 뒤 다시 해 주세요';
+    });
   }
 
   function goMyOffice() {
